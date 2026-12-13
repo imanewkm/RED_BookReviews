@@ -41,23 +41,37 @@ The frontend is built using **React.js** for a dynamic user interface, while the
 ### **Backend Setup**
 1. Clone the repository:
    ```bash
-   git clone https://github.com/yourusername/book-review-app.git
-   cd book-review-app/server
+   git clone https://github.com/imanewkm/RED_BookReviews.git
+   cd RED_BookReviews/server
    ```
 
 2. Install backend dependencies:
    ```bash
-   npm install
+   npm ci
    ```
 
-3. Create a `.env` file for environment variables:
-   - Define variables like:
-     - Any third-party API keys (Google Books, Cloudinary, etc.).
+3. Copy `.env.example` to `.env` in `server/` and fill in the required values. Generate a fresh JWT signing secret with:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+   `JWT_SECRET` must be 64 hexadecimal characters (32 random bytes). Set `BOOKS_SHEET_ID`, `USERS_SHEET_ID`, and `GOOGLE_SHEET_CREDENTIALS` to a private service-account JSON file outside the checkout. Share only the required spreadsheets with that service account; never make the users sheet public. The books range is `booksdb!A2:F` (ISBN, title, author, genre, year, reviews JSON); users are `usersdb!A2:D` (username, bcrypt hash, email, full name). Both tabs may live in one spreadsheet by setting both IDs to the same value.
 
 4. Run the backend server:
    ```bash
    npm start
    ```
+
+Run backend regression checks with `npm test` (Node.js 20 or newer). Tests use isolated in-memory Sheets responses and never access your spreadsheets.
+
+### Authentication and exposed configuration
+
+The backend uses one-hour HS256 JWTs, not cookie sessions. `/auth/login` returns a token; send it as `Authorization: Bearer <token>` to `PUT` or `DELETE /auth/review/:isbn`. The original raw-token header remains accepted. Registration is available at `/auth/register` and `/api/register`; both require username, password, email, and full name. Usernames are 1–64 letters, numbers, underscores, or hyphens; passwords must be 8–72 UTF-8 bytes. Use HTTPS when deployed.
+
+The previously tracked `.env` and predictable signing-secret fallbacks are removed. Startup refuses missing/invalid signing configuration. If any deployment used the exposed values, replace its JWT secret and restart it: old JWTs must no longer authenticate. `SESSION_SECRET` is no longer used; removing the unused session middleware means legacy cookies are ignored.
+
+Deleting `.env` from the latest source does not erase Git history. Treat previously published credentials as exposed. No Google private key was found in the reviewed environment file; if a credential JSON was ever published elsewhere, revoke that service-account key in Google Cloud. Sheet IDs alone are not authentication, but spreadsheet sharing permissions still need review.
+
+This remains a learning project, not a production-ready public authentication service: login rate limiting, deployment configuration, and concurrent Google Sheets writes need additional work before public use. The current React client is a scaffold and does not implement the authentication flow.
 
 ### **Frontend Setup**
 1. Navigate to the frontend directory:

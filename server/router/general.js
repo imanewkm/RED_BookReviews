@@ -1,12 +1,8 @@
 const express = require('express');
-const bcrypt = require('bcrypt');
-const { getBooks, getUsers, addUser } = require('../services/googleSheetService');
+const { getBooks } = require('../services/googleSheetService');
+const authRoutes = require('./auth_users');
 const generalRouter = express.Router();
 
-// Load users from Google Sheets
-const loadUsers = async () => {
-    return await getUsers(); // Fetch users from Google Sheets
-};
 
 // Get all books
 generalRouter.get('/books', async (req, res) => {
@@ -14,31 +10,12 @@ generalRouter.get('/books', async (req, res) => {
         const books = await getBooks(); // Fetch books from Google Sheets
         res.status(200).json(books);
     } catch (error) {
-        res.status(500).json({ message: 'Error fetching books', error: error.message });
+        res.status(500).json({ message: 'Error fetching books' });
     }
 });
 
-// Register a new user
-generalRouter.post("/register", async (req, res) => {
-    const { username, password } = req.body;
-
-    if (!username || !password) {
-        return res.status(400).json({ message: "Username and password are required" });
-    }
-
-    const users = await loadUsers(); // Fetch users from Google Sheets
-
-    if (users.find(user => user.username === username)) {
-        return res.status(400).json({ message: "Username already exists" });
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-    
-    // Add the new user to Google Sheets
-    await addUser({ username, password: hashedPassword });
-
-    return res.status(201).json({ message: "User registered successfully" });
-});
+// Keep the existing registration URL on the shared validation and hashing path.
+generalRouter.post('/register', authRoutes);
 
 // Get book details by ISBN
 generalRouter.get('/books/isbn/:isbn', async (req, res) => {

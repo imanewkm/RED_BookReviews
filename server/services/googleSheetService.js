@@ -1,11 +1,9 @@
 const { google } = require('googleapis');
-const fs = require('fs');
-const path = require('path');
-require('dotenv').config();
+const { booksSheetId, usersSheetId, credentialsFile } = require('../config');
 
 // Load client secrets from a local file
 const auth = new google.auth.GoogleAuth({
-    keyFile: process.env.GOOGLE_SHEET_CREDENTIALS,
+    keyFile: credentialsFile,
     scopes: ['https://www.googleapis.com/auth/spreadsheets'],
 });
 
@@ -34,8 +32,8 @@ const writeSheet = async (spreadsheetId, range, values) => {
 
 // Fetch all books from the google Sheets
 const getBooks = async () => {
-    const booksData = await readSheet(process.env.BOOKS_SHEET_ID, 'booksdb!A2:F');
-    return booksData.map(row => ({
+    const booksData = await readSheet(booksSheetId, 'booksdb!A2:F');
+    return (booksData || []).map(row => ({
         isbn: row[0],
         title: row[1],
         author: row[2],
@@ -47,8 +45,8 @@ const getBooks = async () => {
 
 // Fetch all users from the Google Sheet
 const getUsers = async () => {
-    const usersData = await readSheet(process.env.USERS_SHEET_ID, 'usersdb!A2:D');
-    return usersData.map(row => ({
+    const usersData = await readSheet(usersSheetId, 'usersdb!A2:D');
+    return (usersData || []).map(row => ({
         username: row[0],
         password: row[1], // Hashed password
         email: row[2],
@@ -60,7 +58,7 @@ const getUsers = async () => {
 const addUser = async (newUser) => {
     const { username, password, email, fullName } = newUser;
     await sheets.spreadsheets.values.append({
-        spreadsheetId: process.env.USERS_SHEET_ID,
+        spreadsheetId: usersSheetId,
         range: 'usersdb!A2:D', // Appends the new user to the bottom of the sheet
         valueInputOption: 'RAW',
         resource: {
@@ -81,8 +79,8 @@ const updateBookReviews = async (isbn, updatedReviews) => {
     }
 
     const reviewsString = JSON.stringify(updatedReviews);
-    const range = `booksdb!F${bookIndex = 2}`; // F column for reviews, row starts at 2
-    await writeSheet(process.env.BOOKS_SHEET_ID, range, [[reviewsString]]);
+    const range = `booksdb!F${bookIndex + 2}`;
+    await writeSheet(booksSheetId, range, [[reviewsString]]);
 };
 
 module.exports = { getBooks, getUsers, addUser, updateBookReviews };

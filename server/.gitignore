@@ -3,9 +3,10 @@ node_modules/
 
 # Environment variables
 .env
+.env.*
+!.env.example
 
-# NPM package lock files
-package-lock.json
 
 #Google Cloud Service Credentials
 /config/RED-BookReviewdb.json
+/config/*.json
