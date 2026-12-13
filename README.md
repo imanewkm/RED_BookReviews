@@ -1,108 +1,124 @@
-# **Book Review Fullstack Application**
+# RED: Book Reviews API
 
-## **Project Overview**
+An Express API for storing book reviews, with Google Sheets as the database.
+Books and users live in spreadsheet tabs; reviews are a JSON object keyed by
+username inside the book row. Authentication uses short-lived JWTs.
 
-This is a full-stack web application designed for users to submit and browse book reviews. Users can provide detailed feedback on various aspects of a book, including setting, plot, characters, style, and engagement. The app also allows users to rate books, upload book cover images, and share their favorite quotes or memorable moments.
+The React client in `client/` is still the Create React App starter screen: it
+fetches `/api` and renders a list of usernames. There is no `GET /api` route on
+the server, so that request 404s and the page stays on "Loading...". **The client
+does not implement the review flow.** The API is the finished part of this
+project.
 
-The frontend is built using **React.js** for a dynamic user interface, while the backend uses **Node.js** with **Express.js** for handling server-side logic and API requests.
+## API
 
-## **Features**
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/books` | none | All books with their reviews |
+| `GET` | `/api/books/isbn/:isbn` | none | One book by ISBN |
+| `GET` | `/api/books/author/:author` | none | Books by author |
+| `GET` | `/api/books/title/:title` | none | Books by title |
+| `GET` | `/api/books/review/:isbn` | none | Reviews for one book |
+| `POST` | `/api/register` | none | Same handler as `/auth/register` |
+| `POST` | `/auth/register` | none | Create a user |
+| `POST` | `/auth/login` | none | Returns `{ token }` |
+| `PUT` | `/auth/review/:isbn` | Bearer | Add or replace your review |
+| `DELETE` | `/auth/review/:isbn` | Bearer | Remove your review |
 
-- **User Book Review Submission:**
-  - Users can submit book reviews by entering the book title, rating different aspects, adding text-based thoughts, and uploading a book cover image.
-  
-- **Star Ratings:**
-  - 5-star rating system for different book aspects such as plot, setting, and characters.
-  
-- **Review Display:**
-  - Each review page displays the book cover, user ratings, and their detailed thoughts.
+Authenticated calls send `Authorization: Bearer <token>`. Tokens are HS256,
+expire after one hour, and carry only the username. The original raw-token
+header without the `Bearer ` prefix is still accepted.
 
-- **Mobile-Responsive Design:**
-  - The UI is responsive and adjusts for mobile, tablet, and desktop viewports.
+Validation, as enforced in `server/router/auth_users.js`:
 
-## **Technologies Used**
+- Usernames: 1–64 characters from `A-Z a-z 0-9 _ -`.
+- Passwords: 8–72 UTF-8 bytes (the bcrypt input limit).
+- Reviews: non-empty text, at most 10 000 characters.
+- Request bodies: capped at 32 KB by `express.json`.
 
-### **Frontend (React.js)**
-- **React.js**: A JavaScript library for building user interfaces.
-- **CSS**: Styling for components and pages.
-- **Axios**: For making HTTP requests from the frontend to the backend API.
+## Data model
 
-### **Backend (Node.js/Express.js)**
-- **Node.js**: Server-side JavaScript runtime.
-- **Express.js**: A web framework for building API routes.
+Google Sheets is the store; there is no Mongo, Postgres or ORM.
 
+| Tab | Range | Columns |
+| --- | --- | --- |
+| `booksdb` | `A2:F` | ISBN, title, author, genre, year, reviews JSON |
+| `usersdb` | `A2:D` | username, bcrypt hash, email, full name |
 
-### **Third-Party Services**
-- **Google Books API**: (Optional) for fetching book metadata.
-- **Cloudinary**: (Optional) for storing book cover images.
+Reviews are written back to the whole `booksdb!F<row>` cell, so a review update
+is a read-modify-write of that single cell.
 
-## **Installation and Setup**
+## Run locally
 
-### **Backend Setup**
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/imanewkm/RED_BookReviews.git
-   cd RED_BookReviews/server
-   ```
+Node.js 20 or newer.
 
-2. Install backend dependencies:
-   ```bash
-   npm ci
-   ```
+```bash
+git clone https://github.com/imanewkm/RED_BookReviews.git
+cd RED_BookReviews/server
+npm ci
+cp .env.example .env
+```
 
-3. Copy `.env.example` to `.env` in `server/` and fill in the required values. Generate a fresh JWT signing secret with:
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-   ```
-   `JWT_SECRET` must be 64 hexadecimal characters (32 random bytes). Set `BOOKS_SHEET_ID`, `USERS_SHEET_ID`, and `GOOGLE_SHEET_CREDENTIALS` to a private service-account JSON file outside the checkout. Share only the required spreadsheets with that service account; never make the users sheet public. The books range is `booksdb!A2:F` (ISBN, title, author, genre, year, reviews JSON); users are `usersdb!A2:D` (username, bcrypt hash, email, full name). Both tabs may live in one spreadsheet by setting both IDs to the same value.
+Fill `.env`:
 
-4. Run the backend server:
-   ```bash
-   npm start
-   ```
+```bash
+JWT_SECRET=<64 hex chars>
+PORT=5000
+BOOKS_SHEET_ID=<spreadsheet id>
+USERS_SHEET_ID=<spreadsheet id>
+GOOGLE_SHEET_CREDENTIALS=<absolute path to service-account JSON>
+```
 
-Run backend regression checks with `npm test` (Node.js 20 or newer). Tests use isolated in-memory Sheets responses and never access your spreadsheets.
+Generate the secret with:
 
-### Authentication and exposed configuration
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
 
-The backend uses one-hour HS256 JWTs, not cookie sessions. `/auth/login` returns a token; send it as `Authorization: Bearer <token>` to `PUT` or `DELETE /auth/review/:isbn`. The original raw-token header remains accepted. Registration is available at `/auth/register` and `/api/register`; both require username, password, email, and full name. Usernames are 1–64 letters, numbers, underscores, or hyphens; passwords must be 8–72 UTF-8 bytes. Use HTTPS when deployed.
+`JWT_SECRET` must be exactly 64 hexadecimal characters, and startup refuses a
+missing or weak value. Share only the required spreadsheets with the service
+account; never make the users tab public. Both tabs may live in one spreadsheet
+by setting both IDs to the same value.
 
-The previously tracked `.env` and predictable signing-secret fallbacks are removed. Startup refuses missing/invalid signing configuration. If any deployment used the exposed values, replace its JWT secret and restart it: old JWTs must no longer authenticate. `SESSION_SECRET` is no longer used; removing the unused session middleware means legacy cookies are ignored.
+```bash
+npm start    # http://localhost:5000
+npm test     # 19 tests, isolated in-memory Sheets responses
+```
 
-Deleting `.env` from the latest source does not erase Git history. Treat previously published credentials as exposed. No Google private key was found in the reviewed environment file; if a credential JSON was ever published elsewhere, revoke that service-account key in Google Cloud. Sheet IDs alone are not authentication, but spreadsheet sharing permissions still need review.
+The client, when you want the starter screen:
 
-This remains a learning project, not a production-ready public authentication service: login rate limiting, deployment configuration, and concurrent Google Sheets writes need additional work before public use. The current React client is a scaffold and does not implement the authentication flow.
+```bash
+cd ../client
+npm install
+npm start    # http://localhost:3000, proxies /api to :5000
+```
 
-### **Frontend Setup**
-1. Navigate to the frontend directory:
-   ```bash
-   cd ../client
-   ```
+## Security notes
 
-2. Install frontend dependencies:
-   ```bash
-   npm install
-   ```
+- The previously tracked `.env` and the predictable JWT fallback secret are
+  removed. Deleting them from the latest commit does not erase Git history;
+  treat any published value as exposed. If a deployment used them, replace the
+  JWT secret and restart so old tokens stop authenticating.
+- `SESSION_SECRET` is unused; the session middleware was removed, so legacy
+  cookies are ignored.
+- No Google private key was found in the reviewed environment file. If a
+  credential JSON was ever published elsewhere, revoke that key in Google Cloud.
+  Sheet IDs alone are not authentication, but sharing permissions still matter.
+- Use HTTPS in any deployment. Tokens are bearer credentials and travel in a
+  header.
 
-3. Run the React development server:
-   ```bash
-   npm start
-   ```
+## Limitations
 
-The React app should now be running at `http://localhost:3000`, while the backend runs on `http://localhost:5000` 
+This is a learning project, not a production authentication service:
 
-## **Learning Objectives**
-- Building a full-stack application using **React.js** and **Node.js/Express.js**.
-- Handling form submissions and managing state with **React**.
-- Creating RESTful APIs with **Express.js** and connecting to a database with **MongoDB**.
-- Implementing user authentication (optional) and integrating third-party APIs.
+- No login rate limiting or account lockout.
+- No refresh tokens or revocation list; a token stays valid until it expires.
+- Concurrent writes to the same review cell can overwrite each other.
+- The React client is a scaffold that cannot talk to this API yet, so the review
+  UI must be built before this is usable by anyone but an API client.
+- No pagination on book listings; every request reads the full sheet.
 
-## **Challenges Identified**
-- Handling large image uploads and managing storage (optional Cloudinary integration).
-- Implementing a flexible and reusable form for different book attributes.
-- Efficiently querying and displaying book reviews.
+## Credits
 
-## **Future Improvements**
-- **User Authentication**: Add login functionality to allow users to create accounts and track their reviews.
-- **Search and Filter**: Implement features to search books and filter reviews by genre, rating, etc.
-- **Admin Dashboard**: Add an admin panel for managing reviews and users.
+`googleapis` for Sheets access, `bcrypt` for password hashing, `jsonwebtoken`
+for tokens.
